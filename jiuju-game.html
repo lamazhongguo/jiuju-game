@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="keywords" content="酒局博弈小游戏,网页游戏,免费策略游戏,无需下载网页游戏,5人回合制游戏">
+<meta name="description" content="酒局博弈小游戏：无需下载，浏览器直接玩！1人+4AI对战，含免伤机制、趣味事件，8回合决胜，手机电脑都适配">
+<meta name="author" content="你的昵称">
+    <title>酒局博弈小游戏</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { text-align: center; font-family: "Microsoft YaHei", Arial; background: #f5f5f5; padding: 20px 0; }
+        h1 { color: #333; margin-bottom: 25px; }
+        /* 角色专属配色 */
+        .player { display: inline-block; margin: 10px; padding: 15px; border: 2px solid; border-radius: 10px; background: #fff; min-width: 120px; transition: all 0.3s; position: relative; }
+        .player.me { border-color: #4285f4; }
+        .player.boss { border-color: #ea4335; }
+        .player.colleague { border-color: #34a853; }
+        .player.customerA { border-color: #fbbc05; }
+        .player.customerB { border-color: #9c27b0; }
+        .player.active { box-shadow: 0 0 15px currentColor; }
+        .player.winner::after { content: "🏆"; position: absolute; top: -10px; right: -10px; font-size: 20px; }
+        .player::before { content: "▶️"; position: absolute; top: -10px; left: -10px; font-size: 16px; display: none; }
+        .player.active::before { display: block; color: currentColor; }
+        .player h3 { margin-bottom: 8px; }
+        .player.me h3 { color: #4285f4; }
+        .player.boss h3 { color: #ea4335; }
+        .player.colleague h3 { color: #34a853; }
+        .player.customerA h3 { color: #fbbc05; }
+        .player.customerB h3 { color: #9c27b0; }
+        .score { color: #e63946; font-weight: bold; font-size: 18px; }
+        /* 分数动态效果 */
+        .score.up { animation: scoreUp 1s ease; }
+        .score.down { animation: scoreDown 1s ease; }
+        @keyframes scoreUp { 0% { color: #e63946; transform: scale(1); } 50% { color: #ff0000; transform: scale(1.2); } 100% { color: #e63946; transform: scale(1); } }
+        @keyframes scoreDown { 0% { color: #34a853; transform: scale(1); } 50% { color: #00ff00; transform: scale(1.2); } 100% { color: #34a853; transform: scale(1); } }
+        /* 技能按钮（加图标） */
+        .skill-btn { margin: 8px 5px; padding: 10px 20px; cursor: pointer; border: none; border-radius: 6px; color: #fff; font-size: 14px; transition: all 0.3s; display: inline-flex; align-items: center; gap: 6px; }
+        .skill-btn:hover:not(:disabled) { transform: scale(1.05); }
+        .skill-btn:disabled { opacity: 0.5; cursor: not-allowed; background: #999; }
+        .skill-btn.jingjiu { background: #457b9d; }
+        .skill-btn.quanjiu { background: #1d3557; }
+        .skill-btn.dangjiu { background: #2a9d8f; }
+        .skill-btn.daijiu { background: #e63946; }
+        #log { margin: 25px auto; height: 200px; overflow-y: auto; border: 1px solid #ddd; padding: 15px; width: 90%; max-width: 800px; background: #fff; border-radius: 8px; text-align: left; font-size: 14px; }
+        #log p { margin: 5px 0; line-height: 1.5; }
+        #log .line { border-top: 1px dashed #ddd; margin: 10px 0; }
+        .round-info { margin: 15px 0; font-size: 16px; color: #333; }
+        #current-player { margin: 10px 0; font-size: 16px; color: #1d3557; font-weight: bold; }
+        .countdown { color: #e63946; margin-left: 10px; font-weight: bold; }
+        .situation-tip { color: #4285f4; font-size: 14px; margin: 5px 0; }
+        .loading { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 20px; color: #333; }
+        .btn-group { margin-top: 15px; }
+        #next-round, #restart-game { padding: 12px 30px; border: none; border-radius: 6px; color: #fff; font-size: 15px; cursor: pointer; transition: all 0.3s; margin: 0 5px; }
+        #next-round { background: #2a9d8f; display: none; }
+        #next-round:hover { background: #216861; transform: scale(1.05); }
+        #restart-game { background: #e63946; display: none; }
+        #restart-game:hover { background: #c1121f; transform: scale(1.05); }
+        .target-select-box { margin: 10px 0; padding: 10px; background: #f8f9fa; border-radius: 6px; display: inline-block; }
+        .target-select-box select { padding: 6px 10px; margin-right: 8px; border-radius: 4px; border: 1px solid #ddd; }
+        .target-select-box button { padding: 6px 15px; border: none; border-radius: 4px; background: #457b9d; color: #fff; cursor: pointer; }
+        /* 技能闪烁特效 */
+        @keyframes flash { 0% { box-shadow: 0 0 5px #ffd700; } 50% { box-shadow: 0 0 20px #ffd700; } 100% { box-shadow: 0 0 5px #ffd700; } }
+        .player.flash { animation: flash 0.5s ease; }
+        /* 移动端适配 */
+        @media (max-width: 768px) {
+            .player { display: block; margin: 10px auto; }
+            .skill-btn { width: 45%; margin: 5px 2%; justify-content: center; }
+        }
+    </style>
+</head>
+<body>
+    <div class="loading" id="loading">酒局游戏加载中...🍻</div>
+    <h1>酒局博弈小游戏</h1>
+    <div class="situation-tip" id="situation-tip">当前领先：你（0分）</div>
+    <div id="players"></div>
+    <div id="skills" style="margin: 20px 0;">
+        <button class="skill-btn jingjiu" data-skill="敬酒">🍻 敬酒(自身受伤+1)</button>
+        <button class="skill-btn quanjiu" data-skill="劝酒">🥂 劝酒(目标受伤+1)</button>
+        <button class="skill-btn dangjiu" data-skill="挡酒">🛡️ 挡酒(自身-1/目标+1)</button>
+        <button class="skill-btn daijiu" data-skill="代酒">🤝 代酒(自身+1/目标+3)</button>
+    </div>
+    <div class="round-info">回合：<span id="round">1</span>/8 <span class="countdown" id="countdown"></span></div>
+    <div id="current-player">当前行动者：你</div>
+    <div id="log"></div>
+    <div class="btn-group">
+        <button id="next-round" onclick="nextRound()">进入下一回合</button>
+        <button id="restart-game" onclick="restartGame()">再来一局（重新加载）</button>
+    </div>
+
+    <script>
+        // 玩家数据（含免伤次数）
+        const players = [
+            { id: 1, name: '你', score: 0, skills: {敬酒: 999, 劝酒: 2, 挡酒: 2, 代酒: 2}, dodge: 1, role: 'me' },
+            { id: 2, name: '老板', score: 0, skills: {敬酒: 999, 劝酒: 2, 挡酒: 2, 代酒: 2}, dodge: 1, role: 'boss' },
+            { id: 3, name: '同事', score: 0, skills: {敬酒: 999, 劝酒: 2, 挡酒: 2, 代酒: 2}, dodge: 1, role: 'colleague' },
+            { id: 4, name: '客户A', score: 0, skills: {敬酒: 999, 劝酒: 2, 挡酒: 2, 代酒: 2}, dodge: 1, role: 'customerA' },
+            { id: 5, name: '客户B', score: 0, skills: {敬酒: 999, 劝酒: 2, 挡酒: 2, 代酒: 2}, dodge: 1, role: 'customerB' }
+        ];
+        let currentRound = 1;
+        let currentPlayerIdx = 0;
+        let hasActedPlayers = new Set();
+        let isSkillUsing = false;
+        let countdownTimer = null;
+        let isEventTriggered = false; // 趣味事件触发标记
+
+        // 页面加载完成初始化
+        window.onload = function() {
+            setTimeout(() => {
+                document.getElementById('loading').style.display = 'none';
+                initGame();
+            }, 1000);
+        };
+
+        // 初始化游戏（重新加载核心逻辑）
+        function initGame() {
+            initPlayers();
+            initSkillsBtn();
+            updateSituationTip();
+            log('—————————————— 开局规则说明 ——————————————', 'round');
+            log('1. 每回合全员行动1次后结束，技能仅消耗自身次数（劝酒/挡酒/代酒各2次）', 'normal');
+            log('2. 攻击优先选择受伤分最低者，禁止攻击自己，每人有1次30%概率免伤机会', 'normal');
+            log('3. 每3回合补1次耗尽技能，每2回合随机触发趣味事件，分数最低者获胜', 'normal');
+            log('4. 点击「再来一局」可直接重新加载游戏，无需刷新页面', 'normal');
+            log('—————————————— 第1回合开始 ——————————————', 'round');
+            switchPlayer();
+        }
+
+        // 初始化玩家显示（角色配色+行动图标）
+        function initPlayers() {
+            const container = document.getElementById('players');
+            container.innerHTML = '';
+            players.forEach(p => {
+                const isActive = currentPlayerIdx === players.findIndex(item => item.id === p.id);
+                const div = document.createElement('div');
+                div.className = `player ${p.role} ${isActive ? 'active' : ''}`;
+                div.id = `player-${p.id}`;
+                div.innerHTML = `<h3>${p.name}</h3>受伤分：<span class="score">${p.score}</span><br>
+                                敬酒剩余：不限 | 劝酒剩余：${p.skills.劝酒} | 挡酒剩余：${p.skills.挡酒} | 代酒剩余：${p.skills.代酒}`;
+                container.appendChild(div);
+            });
+        }
+
+        // 初始化技能按钮（动态禁用）
+        function initSkillsBtn() {
+            const player = players[0];
+            document.querySelectorAll('.skill-btn').forEach(btn => {
+                const skill = btn.dataset.skill;
+                if ((skill === '挡酒' && player.score === 0) || player.skills[skill] <= 0) {
+                    btn.disabled = true;
+                } else {
+                    btn.disabled = false;
+                }
+            });
+        }
+
+        // 日志输出
+        function log(text, type = 'normal') {
+            const logDiv = document.getElementById('log');
+            if (text.includes('————')) {
+                const line = document.createElement('div');
+                line.className = 'line';
+                logDiv.appendChild(line);
+                const p = document.createElement('p');
+                p.style.color = '#2a9d8f';
+                p.textContent = text;
+                logDiv.appendChild(p);
+                logDiv.appendChild(line.cloneNode(true));
+            } else {
+                const p = document.createElement('p');
+                if (type === 'round') p.style.color = '#2a9d8f';
+                if (type === 'action') p.style.color = '#457b9d';
+                if (type === 'error') p.style.color = '#e63946';
+                if (type === 'event') p.style.color = '#fbbc05';
+                p.textContent = text;
+                logDiv.appendChild(p);
+            }
+            logDiv.scrollTop = logDiv.scrollHeight;
+        }
+
+        // 技能趣味文案
+        const skillTextMap = {
+            敬酒: ['无奈选择敬酒，自身默默承受伤害', '举杯自饮，受伤分+1'],
+            劝酒: ['精准劝酒，给对手添点压力', '举杯劝酒，目标受伤分+1'],
+            挡酒: ['挺身而出挡酒，牺牲自己成全他人', '主动挡酒，自身减分对手加分'],
+            代酒: ['狠心使用代酒，给对手致命一击', '代酒出击，目标受伤分暴涨3点']
+        };
+        function getRandomSkillText(skill) {
+            const texts = skillTextMap[skill];
+            return texts[Math.floor(Math.random() * texts.length)];
+        }
+
+        // 随机趣味事件
+        function triggerRandomEvent() {
+            const events = [
+                { text: '酒局氛围升温！所有人受伤分+1', func: () => players.forEach(p => updateScore(p.id, 1)) },
+                { text: '有人偷喝一杯！随机1人受伤分-1', func: () => {
+                    const randomIdx = Math.floor(Math.random() * players.length);
+                    updateScore(players[randomIdx].id, -1);
+                } },
+                { text: '酒水不够！本回合所有人无法使用敬酒', func: () => {
+                    players.forEach(p => p.skills.敬酒 = 0);
+                    initSkillsBtn();
+                } },
+                { text: '好运降临！随机1人免伤次数+1', func: () => {
+                    const randomIdx = Math.floor(Math.random() * players.length);
+                    players[randomIdx].dodge += 1;
+                    log(`${players[randomIdx].name}免伤次数+1，当前剩余${players[randomIdx].dodge}次`, 'event');
+                } }
+            ];
+            const randomEvent = events[Math.floor(Math.random() * events.length)];
+            log(`🎲 趣味事件触发：${randomEvent.text}`, 'event');
+            randomEvent.func();
+            updatePlayerInfo();
+            updateSituationTip();
+        }
+
+        // 技能次数补全
+        function replenishSkills() {
+            log('🔄 技能补给：所有玩家已耗尽技能各补1次', 'round');
+            players.forEach(p => {
+                Object.keys(p.skills).forEach(skill => {
+                    if (skill !== '敬酒' && p.skills[skill] === 0) {
+                        p.skills[skill] += 1;
+                    }
+                });
+            });
+            initSkillsBtn();
+            updatePlayerInfo();
+        }
+
+        // 免伤判定
+        function checkDodge(targetId) {
+            const target = players.find(p => p.id === targetId);
+            if (target.dodge > 0 && Math.random() < 0.3) {
+                target.dodge -= 1;
+                log(`${target.name}触发免伤！本次伤害抵消（剩余免伤${target.dodge}次）`, 'action');
+                return true;
+            }
+            return false;
+        }
+
+        // 更新分数（加动态效果）
+        function updateScore(playerId, num) {
+            const player = players.find(p => p.id === playerId);
+            const oldScore = player.score;
+            player.score = Math.max(0, player.score + num);
+            const scoreEl = document.querySelector(`#player-${playerId} .score`);
+            scoreEl.textContent = player.score;
+            if (num > 0) {
+                scoreEl.classList.add('up');
+            } else if (num < 0) {
+                scoreEl.classList.add('down');
+            }
+            setTimeout(() => {
+                scoreEl.classList.remove('up', 'down');
+            }, 1000);
+            return oldScore !== player.score;
+        }
+
+        // 实时局势提示
+        function updateSituationTip() {
+            const minScore = Math.min(...players.map(p => p.score));
+            const leaders = players.filter(p => p.score === minScore).map(p => p.name);
+            document.getElementById('situation-tip').textContent = `当前领先：${leaders.join('、')}（${minScore}分）`;
+        }
+
+        // 每回合小结
+        function roundSummary() {
+            const scoreChanges = players.map(p => ({
+                name: p.name,
+                change: p.score
+            })).sort((a, b) => Math.abs(b.change) - Math.abs(a.change));
+            const maxChange = scoreChanges[0];
+            log(`📊 本轮小结：${maxChange.name}分数变化最大（当前${maxChange.change}分）`, 'round');
+        }
+
+        // 切换行动者（高亮+倒计时+AI前置提示）
+        function switchPlayer() {
+            if (countdownTimer) clearInterval(countdownTimer);
+            document.getElementById('countdown').textContent = '';
+
+            // 全员行动完毕，结束回合
+            if (hasActedPlayers.size >= players.length) {
+                roundSummary();
+                // 每2回合触发趣味事件
+                if (currentRound % 2 === 0 && !isEventTriggered) {
+                    setTimeout(triggerRandomEvent, 500);
+                    isEventTriggered = true;
+                }
+                // 每3回合补技能
+                if (currentRound % 3 === 0) {
+                    setTimeout(replenishSkills, 800);
+                }
+                document.getElementById('next-round').style.display = 'inline-block';
+                log('—————————————— 本回合全员行动完毕 ——————————————', 'round');
+                return;
+            }
+
+            isSkillUsing = false;
+            // 移除所有玩家高亮，跳过已行动玩家
+            document.querySelectorAll('.player').forEach(el => el.classList.remove('active'));
+            do {
+                currentPlayerIdx = (currentPlayerIdx + 1) % players.length;
+            } while (hasActedPlayers.has(players[currentPlayerIdx].id));
+            
+            const currentPlayer = players[currentPlayerIdx];
+            // 当前行动者高亮+图标
+            document.getElementById(`player-${currentPlayer.id}`).classList.add('active');
+            document.getElementById('current-player').textContent = `当前行动者：${currentPlayer.name}`;
+            
+            // 玩家行动：10秒倒计时
+            if (currentPlayer.id === 1) {
+                initSkillsBtn();
+                let sec = 10;
+                document.getElementById('countdown').textContent = `玩家行动倒计时：${sec}秒`;
+                countdownTimer = setInterval(() => {
+                    sec--;
+                    document.getElementById('countdown').textContent = `玩家行动倒计时：${sec}秒`;
+                    if (sec <= 0) {
+                        clearInterval(countdownTimer);
+                        playerAutoAction();
+                    }
+                }, 1000);
+            } else {
+                // AI行动前置提示
+                log(`${currentPlayer.name}即将行动→`, 'action');
+                setTimeout(() => aiAction(currentPlayer.name), 800);
+            }
+        }
+
+        // AI差异化行动策略
+        function aiAction(aiName) {
+            if (isSkillUsing || hasActedPlayers.size >= players.length) return;
+            isSkillUsing = true;
+            const ai = players[currentPlayerIdx];
+            hasActedPlayers.add(ai.id);
+            let availableSkills = ['敬酒', '劝酒', '挡酒', '代酒'].filter(s => ai.skills[s] > 0);
+            
+            // 差异化策略
+            if (aiName === '老板') {
+                availableSkills = availableSkills.filter(s => s === '挡酒').length ? ['挡酒', ...availableSkills] : availableSkills;
+            } else if (aiName.includes('客户')) {
+                availableSkills = availableSkills.filter(s => s === '劝酒' || s === '代酒').length 
+                    ? ['劝酒', '代酒', ...availableSkills] 
+                    : availableSkills;
+            }
+            const skill = availableSkills[Math.floor(Math.random() * availableSkills.length)];
+            
+            // 优先攻击低分者
+            const targets = players.filter(p => p.id !== ai.id).sort((a, b) => a.score - b.score);
+            const target = targets[0];
+            useSkill(ai.id, skill, target.id, true);
+        }
+
+        // 玩家超时自动行动
+        function playerAutoAction() {
+            const player = players[0];
+            hasActedPlayers.add(player.id);
+            const availableSkills = ['敬酒', '劝酒', '挡酒', '代酒'].filter(s => {
+                return (s !== '挡酒' || player.score > 0) && player.skills[s] > 0;
+            });
+            const skill = availableSkills[Math.floor(Math.random() * availableSkills.length)];
+            log(`玩家超时未操作，自动使用【${skill}】`, 'error');
+            
+            if (skill === '敬酒') {
+                useSkill(1, skill, 1);
+            } else {
+                const targets = players.filter(p => p.id !== 1).sort((a, b) => a.score - b.score);
+                const target = targets[0];
+                useSkill(1, skill, target.id);
+            }
+        }
+
+        // 代酒二次确认
+        function confirmDaijiu(actorId, targetId) {
+            if (confirm('确定使用代酒？自身受伤分+1，目标受伤分+3，消耗1次代酒次数')) {
+                const actor = players.find(p => p.id === actorId);
+                actor.skills.代酒 -= 1;
+                // 自身加分
+                updateScore(actorId, 1);
+                // 目标加分（免伤判定）
+                if (!checkDodge(targetId)) {
+                    updateScore(targetId, 3);
+                }
+                log(`${actor.name}使用代酒，自身+1分，目标+3分（剩余次数：${actor.skills.代酒}）`, 'action');
+                log(`代酒伤害高，谨慎使用避免自身扣分过多`, 'normal');
+                // 特效
+                document.getElementById(`player-${actorId}`).classList.add('flash');
+                document.getElementById(`player-${targetId}`).classList.add('flash');
+                setTimeout(() => {
+                    document.querySelectorAll('.player.flash').forEach(el => el.classList.remove('flash'));
+                }, 500);
+                updatePlayerInfo();
+                updateSituationTip();
+                setTimeout(() => switchPlayer(), 600);
+            } else {
+                isSkillUsing = false;
+                switchPlayer();
+            }
+        }
+
+        // 使用技能（含免伤、二次确认）
+        function useSkill(actorId, skill, targetId, isAi = false) {
+            const actor = players.find(p => p.id === actorId);
+            const target = players.find(p => p.id === targetId);
+            
+            // 校验
+            if (actor.skills[skill] <= 0) {
+                log(`【${actor.name}】的【${skill}】次数已耗尽`, 'error');
+                if (actorId === 1) isSkillUsing = false;
+                else switchPlayer();
+                return;
+            }
+            if (actorId === targetId && skill !== '敬酒') {
+                log(`禁止攻击自己，重新选择目标`, 'error');
+                if (actorId === 1) isSkillUsing = false;
+                else switchPlayer();
+                return;
+            }
+
+            // 代酒单独处理（二次确认）
+            if (skill === '代酒' && !isAi) {
+                confirmDaijiu(actorId, targetId);
+                return;
+            }
+
+            // 其他技能处理
+            actor.skills[skill] -= 1;
+            // 特效
+            document.getElementById(`player-${actor.id}`).classList.add('flash');
+            if (targetId !== actorId) document.getElementById(`player-${target.id}`).classList.add('flash');
+            setTimeout(() => {
+                document.querySelectorAll('.player.flash').forEach(el => el.classList.remove('flash'));
+            }, 500);
+
+            // 效果计算+日志
+            let logText = isAi ? `${actor.name}使用了【${skill}】，${getRandomSkillText(skill)}` : `${actor.name}使用了【${skill}】`;
+            switch(skill) {
+                case '敬酒':
+                    updateScore(actorId, 1);
+                    logText += isAi ? '' : `，自身受伤分+1（剩余次数：不限）`;
+                    break;
+                case '劝酒':
+                    if (!checkDodge(targetId)) updateScore(targetId, 1);
+                    logText += isAi ? '' : `，${target.name}受伤分+1（剩余次数：${actor.skills.劝酒}）`;
+                    !isAi && log(`劝酒性价比高，优先针对低分玩家`, 'normal');
+                    break;
+                case '挡酒':
+                    if (!checkDodge(targetId)) updateScore(targetId, 1);
+                    updateScore(actorId, -1);
+                    logText += isAi ? '' : `，${target.name}受伤分+1，自身受伤分-1（剩余次数：${actor.skills.挡酒}）`;
+打破；
+大小写'代酒'：
+if(！checkDodge(targetId))updateScore(targetId，3)；
+updateScore(ActorID，1)；
+logText+=Isai？"：'，${target.name}受伤分+3，自身受伤分+1（剩余次数：${actor.skills。代酒}）‘；
+！Isai&&log(‘代酒伤害高，谨慎使用避免自身扣分过多‘，'正常的')；
+打破；
+            }
+log(logText，'action')；
+updatePlayerInfo()；
+updateSituationTip()；
+setTimeout(()=>switchPlayer()，600)；
+        }
+
+        // 更新玩家信息
+        function updatePlayerInfo() {
+            players.forEach(p => {
+                const div = document.getElementById(`player-${p.id}`);
+                div.innerHTML = `<h3>${p.name}</h3>受伤分：<span class="score">${p.score}</span><br>
+                                敬酒剩余：不限 | 劝酒剩余：${p.skills.劝酒} | 挡酒剩余：${p.skills.挡酒} | 代酒剩余：${p.skills.代酒}`;
+            });
+            initSkillsBtn();
+        }
+
+        // 下一回合
+        function nextRound() {
+if(currentRound>=8){
+endgame()；
+返回；
+            }
+currentRound++；
+hasActedPlayers.clear()；
+currentPlayerIdx=0；
+isEventTriggered=false；//重置事件触发标记
+document.getElementById('round').textContent=currentRound；
+文件。getElementById(“下一轮”)。风格。显示='无'；
+log('--------------第${currentRound}会合开始--------------‘，'圆的')；
+initPlayers()；
+switchPlayer()；
+        }
+
+// 游戏结束（个性化胜利文案）
+函数endgame(){
+log('--------------游戏结束--------------'，'圆的')；
+Const minScore=数学最小值(.。。玩家地图(p=>p.分数))；
+const赢家=玩家。过滤器(p=>p.Score===minScore)；
+// 胜利者高亮+奖杯
+winners.forEach(winner=>{
+文件。getElementById('玩家-${winner.身份标识}')。classList。添加('winner'，'active')；
+            });
+// 个性化文案
+设为wintext="；
+if(winners.some(w=>w.id===1)){
+wintext='🎉 你赢啦！酒局王者非你莫属~'；
+}else if(winners.some(w=>w.name==='老板')){
+wintext='🎉 老板获胜！职场酒局稳了~'；
+}else if(winners.some(w=>w.name==='同事')){
+wintext='🎉 同事获胜！低调内敛酒局赢家~'；
+}else{
+wintext='🎉 客户获胜！商务酒局圆满收场~'；
+            }
+log('最终最低受伤分数：${minScore}'，'action')；
+日志(wintext，'round')；
+// 页面状态更新
+文件。getElementById(“技能”)。风格。显示='无'；
+文件。getElementById(“下一轮”)。风格。显示='无'；
+文件。getElementById('restart-game')。风格。显示='内联块'；
+文件。getElementById('current-player')。textContent='游戏已结束，恭喜胜利者！'；
+if(countdownTimer)clearInterval(countdownTimer)；
+文件。getElementById('倒计时')。textContent="；
+        }
+
+// 重新加载游戏（核心功能：一键重置所有数据）
+函数restartGame(){
+// 重置所有核心数据
+players.forEach(p=>{
+p.score=0；
+P.skills={敬酒：999，劝酒：2，挡酒：2，代酒：2}；
+p.dodge=1；
+            });
+当前轮数=1；
+currentPlayerIdx=0；
+hasActedPlayers.clear()；
+isSkillUsing=false；
+isEventTriggered=false；
+//重置页面UI
+document.getElementById('log').innerHTML="；
+文件。getElementById(“技能”)。风格。显示='块'；
+文件。getElementById('restart-game')。风格。显示='无'；
+文件。getElementById('round').textContent=1；
+文件。getElementById('情境提示')。textContent='当前领先：你（0分）'；
+// 重新初始化游戏
+initGame()；
+}
+
+// 玩家技能点击
+文件。querySelectorAll('.skill-btn').forEach(btn=>{
+btn.onclick=函数(){
+Const currentPlayer=players[currentPlayerIdx]；
+if(currentPlayer.id！==1){
+log('当前不是你的行动回合，等待他人行动'，'误差')；
+返回；
+}
+if(isSkillUsing||hasActedPlayers.has(currentPlayer.身份标识))返回；
+clearInterval(倒计时计时器)；
+文件。getElementById('倒计时')。textContent="；
+switchPlayer()；
+Const skill=this.dataset.skill；
+Const actor=players[0]；
+if((skill==='挡酒'&&actor.Score==0)||actor.skills[skill]<=0){
+log('你的[${skill}]无法使用‘，'误差')；
+返回；
+}
+isSkillUsing=true；
+hasActedPlayers.add(actor.id)；
+initSkillsBtn()；
+if(skill==='敬酒'){
+useSkill(1，skill，1)；
+}else{
+常数目标=玩家.过滤器(p=>p.身份标识！==1).排序((a，b)=>a.得分-b.分数)；
+让targetHtml='<div class="target-select-box">选择目标（优先低分）：<select id="target-select">'；
+目标。foreach(t=>targetHtml+='<选项值="${t.ID}">${t。姓名}(受伤分数：${t.score})</option>')；
+targetHtml+='</select><按钮onclick="confirmTarget(\"+skill+'\")">确认使用</button></div>'；
+Const logDiv=document.getElementById('log')；
+logDiv.innerHTML+=targetHtml；
+}
+}
+});
+
+// 确认玩家目标
+function confirmTarget(skill){
+Const TargetSelect=document.getElementById('target-select')；
+if(！TargetSelect){
+log('目标选择异常，请重新操作'，'误差')；
+isSkillUsing=false；
+返回；
+}
+常量TargetID=parseInt(targetSelect.value)；
+useSkill(1，skill，targetId)；
+常量目标框=文档.querySelector('.目标选择框')；
+if(targetbox)targetBox.remove()；
+}
+</script>
+</body><div style="margin:20px auto；width:90%；font-size:14px；color：#666；">
+游戏介绍：酒局博弈是一款免费网页游戏，无需安装，打开浏览器即可体验。 支持5人回合制策略对抗，玩家需通过敬酒、劝酒、挡酒、代酒技能降低自身受伤分，8回合后分数最低者获胜。 游戏含免伤机制、随机趣味事件，适配手机和电脑端，适合策略游戏爱好者休闲试玩
+</div>
+</html>
